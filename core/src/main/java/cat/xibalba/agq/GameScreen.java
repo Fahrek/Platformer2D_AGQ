@@ -20,6 +20,9 @@ import com.badlogic.gdx.utils.Pool;
 
 public class GameScreen implements Screen {
     private final GameMain game;
+    private Array<Vector2> cachedValidPositions;
+    private float tileWidth;
+    private float tileHeight;
 
     // Cámara y mapa
     private OrthographicCamera camera;
@@ -206,6 +209,24 @@ public class GameScreen implements Screen {
         map.getLayers().add(layer);
         collisionLayer = layer;
         mapRenderer = new OrthogonalTiledMapRenderer(map);
+
+        cacheValidPositions();
+    }
+
+    private void cacheValidPositions() {
+        cachedValidPositions = new Array<>();
+        tileWidth = collisionLayer.getTileWidth();
+        tileHeight = collisionLayer.getTileHeight();
+        for (int x = 0; x < collisionLayer.getWidth(); x++) {
+            for (int y = 0; y < collisionLayer.getHeight(); y++) {
+                if (!isSolid(x, y)) {
+                    float pixelX = x * tileWidth + tileWidth / 2 - 10;
+                    float pixelY = y * tileHeight + tileHeight / 2 - 10;
+                    cachedValidPositions.add(new Vector2(pixelX, pixelY));
+                }
+            }
+        }
+        cachedValidPositions.shuffle();
     }
 
     private void loadPlayerAnimations() {
@@ -272,60 +293,34 @@ public class GameScreen implements Screen {
 
     private void spawnItems() {
         // Recopilar todas las posiciones válidas (tiles transitables)
-        Array<Vector2> validPositions = new Array<>();
-
-        float tileWidth = collisionLayer.getTileWidth();
-        float tileHeight = collisionLayer.getTileHeight();
-
-        for (int x = 0; x < collisionLayer.getWidth(); x++) {
-            for (int y = 0; y < collisionLayer.getHeight(); y++) {
-                if (!isSolid(x, y)) {
-                    // Convertir coordenadas de tile a píxeles (centrar el objeto)
-                    float pixelX = x * tileWidth + tileWidth / 2 - 10; // -10 para centrar (tamaño item = 20)
-                    float pixelY = y * tileHeight + tileHeight / 2 - 10;
-                    validPositions.add(new Vector2(pixelX, pixelY));
-                }
-            }
-        }
+        cacheValidPositions();
 
         // Verificar que hay suficientes posiciones válidas
-        if (validPositions.size < 30) {
+        if (cachedValidPositions.size < 30) {
             Gdx.app.log("Warning", "No hay suficientes posiciones válidas para generar items");
             return;
         }
 
         // Generar 15 objetos de vida en posiciones aleatorias válidas
         for (int i = 0; i < 15; i++) {
-            int randomIndex = (int) (Math.random() * validPositions.size);
-            Vector2 pos = validPositions.removeIndex(randomIndex);
+            int randomIndex = (int) (Math.random() * cachedValidPositions.size);
+            Vector2 pos = cachedValidPositions.removeIndex(randomIndex);
             items.add(new CollectableItem(pos.x, pos.y, CollectableItem.Type.HEALTH, healthItemTexture));
         }
 
         // Generar 15 objetos de puntos
         for (int i = 0; i < 15; i++) {
-            int randomIndex = (int) (Math.random() * validPositions.size);
-            Vector2 pos = validPositions.removeIndex(randomIndex);
+            int randomIndex = (int) (Math.random() * cachedValidPositions.size);
+            Vector2 pos = cachedValidPositions.removeIndex(randomIndex);
             items.add(new CollectableItem(pos.x, pos.y, CollectableItem.Type.SCORE, scoreItemTexture));
         }
     }
 
     private void spawnTargets() {
         // Recopilar posiciones válidas (igual que en spawnItems)
-        Array<Vector2> validPositions = new Array<>();
-        float tileWidth = collisionLayer.getTileWidth();
-        float tileHeight = collisionLayer.getTileHeight();
+        cacheValidPositions();
 
-        for (int x = 0; x < collisionLayer.getWidth(); x++) {
-            for (int y = 0; y < collisionLayer.getHeight(); y++) {
-                if (!isSolid(x, y)) {
-                    float pixelX = x * tileWidth + tileWidth / 2 - 12; // -12 para centrar (tamaño target = 24)
-                    float pixelY = y * tileHeight + tileHeight / 2 - 12;
-                    validPositions.add(new Vector2(pixelX, pixelY));
-                }
-            }
-        }
-
-        if (validPositions.size < 10) {
+        if (cachedValidPositions.size < 10) {
             Gdx.app.log("Warning", "No hay suficientes posiciones válidas para generar objetivos");
             return;
         }
@@ -338,11 +333,11 @@ public class GameScreen implements Screen {
             Vector2 end = null;
 
             for (int attempt = 0; attempt < 10 && !validPathFound; attempt++) {
-                int startIdx = (int) (Math.random() * validPositions.size);
-                start = validPositions.get(startIdx);
+                int startIdx = (int) (Math.random() * cachedValidPositions.size);
+                start = cachedValidPositions.get(startIdx);
 
-                int endIdx = (int) (Math.random() * validPositions.size);
-                end = validPositions.get(endIdx);
+                int endIdx = (int) (Math.random() * cachedValidPositions.size);
+                end = cachedValidPositions.get(endIdx);
 
                 // Verificar que no estén demasiado cerca ni demasiado lejos
                 float distance = start.dst(end);
@@ -354,10 +349,10 @@ public class GameScreen implements Screen {
 
             // Si no se encontró ruta válida después de 10 intentos, usar posiciones cercanas
             if (!validPathFound) {
-                int startIdx = (int) (Math.random() * validPositions.size);
-                start = validPositions.get(startIdx);
+                int startIdx = (int) (Math.random() * cachedValidPositions.size);
+                start = cachedValidPositions.get(startIdx);
                 // Buscar punto cercano en la misma habitación (radio de 3 tiles)
-                end = findNearbyValidPosition(start, validPositions, tileWidth * 3);
+                end = findNearbyValidPosition(start, cachedValidPositions, tileWidth * 3);
             }
 
             targets.add(new MovingTarget(start.x, start.y, end.x, end.y, targetTexture));
