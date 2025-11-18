@@ -70,7 +70,6 @@ public class GameScreen implements Screen {
     private Texture doorTexture;
     private Texture ladderTexture;
 
-
     private enum Direction {
         UP, DOWN, LEFT, RIGHT
     }
@@ -85,12 +84,12 @@ public class GameScreen implements Screen {
         camera = new OrthographicCamera();
         camera.setToOrtho(false, 800, 600);
 
-        // Cargar mapa (si no existe, crear uno programáticamente)
-        createMap();
-
         // Inicializar posición del jugador
         playerPosition = new Vector2(400, 300);
         playerBounds = new Rectangle(playerPosition.x, playerPosition.y, PLAYER_SIZE, PLAYER_SIZE);
+
+        // Cargar mapa (si no existe, crear uno programáticamente)
+        createMap();
 
         // Cargar texturas y animaciones
         loadPlayerAnimations();
@@ -115,102 +114,162 @@ public class GameScreen implements Screen {
     }
 
     private void createMap() {
-        // Generar mapa procedural
-        BSPMapGenerator generator = new BSPMapGenerator();
-        Array<BSPMapGenerator.Room> generatedRooms = generator.generate();
+        int maxAttempts = 10;
+        boolean validMap = false;
 
-        map = new TiledMap();
-        TiledMapTileLayer layer = new TiledMapTileLayer(50, 50, 32, 32);
+        for (int attempt = 0; attempt < maxAttempts && !validMap; attempt++) {
+            // Generar mapa procedural
+            BSPMapGenerator generator = new BSPMapGenerator();
+            Array<BSPMapGenerator.Room> generatedRooms = generator.generate();
 
-        // Crear texturas
-        wallTexture = createColorTexture(128, 128, 128);
-        floorTexture = createColorTexture(50, 50, 50);
-        doorTexture = createColorTexture(0, 255, 0);
-        ladderTexture = createColorTexture(255, 255, 0);
+            map = new TiledMap();
+            TiledMapTileLayer layer = new TiledMapTileLayer(50, 50, 32, 32);
 
-        com.badlogic.gdx.graphics.g2d.TextureRegion wallRegion =
-            new com.badlogic.gdx.graphics.g2d.TextureRegion(wallTexture);
-        com.badlogic.gdx.graphics.g2d.TextureRegion floorRegion =
-            new com.badlogic.gdx.graphics.g2d.TextureRegion(floorTexture);
-        com.badlogic.gdx.graphics.g2d.TextureRegion doorRegion =
-            new com.badlogic.gdx.graphics.g2d.TextureRegion(doorTexture);
-        com.badlogic.gdx.graphics.g2d.TextureRegion ladderRegion =
-            new com.badlogic.gdx.graphics.g2d.TextureRegion(ladderTexture);
+            // Crear texturas
+            wallTexture = createColorTexture(128, 128, 128);
+            floorTexture = createColorTexture(50, 50, 50);
+            doorTexture = createColorTexture(0, 255, 0);
+            ladderTexture = createColorTexture(255, 255, 0);
 
-        // Crear tiles con propiedades
-        com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile wallTile =
-            new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(wallRegion);
-        wallTile.getProperties().put("solid", true); // IMPORTANTE
+            com.badlogic.gdx.graphics.g2d.TextureRegion wallRegion =
+                new com.badlogic.gdx.graphics.g2d.TextureRegion(wallTexture);
+            com.badlogic.gdx.graphics.g2d.TextureRegion floorRegion =
+                new com.badlogic.gdx.graphics.g2d.TextureRegion(floorTexture);
+            com.badlogic.gdx.graphics.g2d.TextureRegion doorRegion =
+                new com.badlogic.gdx.graphics.g2d.TextureRegion(doorTexture);
+            com.badlogic.gdx.graphics.g2d.TextureRegion ladderRegion =
+                new com.badlogic.gdx.graphics.g2d.TextureRegion(ladderTexture);
 
-        com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile floorTile =
-            new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(floorRegion);
-        floorTile.getProperties().put("solid", false); // IMPORTANTE
+            // Crear tiles con propiedades
+            com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile wallTile =
+                new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(wallRegion);
+            wallTile.getProperties().put("solid", true);
 
-        com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile doorTile =
-            new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(doorRegion);
-        doorTile.getProperties().put("solid", false);
+            com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile floorTile =
+                new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(floorRegion);
+            floorTile.getProperties().put("solid", false);
 
-        com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile ladderTile =
-            new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(ladderRegion);
-        ladderTile.getProperties().put("solid", false);
+            com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile doorTile =
+                new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(doorRegion);
+            doorTile.getProperties().put("solid", false);
 
-        // Inicializar todo con paredes
-        for (int x = 0; x < 50; x++) {
-            for (int y = 0; y < 50; y++) {
-                TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
-                cell.setTile(wallTile);
-                layer.setCell(x, y, cell);
-            }
-        }
+            com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile ladderTile =
+                new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(ladderRegion);
+            ladderTile.getProperties().put("solid", false);
 
-        // Dibujar habitaciones
-        for (BSPMapGenerator.Room room : generatedRooms) {
-            int x1 = (int) room.bounds.x;
-            int y1 = (int) room.bounds.y;
-            int x2 = (int) (room.bounds.x + room.bounds.width);
-            int y2 = (int) (room.bounds.y + room.bounds.height);
-
-            for (int x = x1; x < x2; x++) {
-                for (int y = y1; y < y2; y++) {
+            // Inicializar todo con paredes
+            for (int x = 0; x < 50; x++) {
+                for (int y = 0; y < 50; y++) {
                     TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
-                    cell.setTile(floorTile);
+                    cell.setTile(wallTile);
                     layer.setCell(x, y, cell);
                 }
             }
 
-            // Dibujar conexiones
-            for (BSPMapGenerator.Connection conn : room.connections) {
-                int cx1 = (int) conn.bounds.x;
-                int cy1 = (int) conn.bounds.y;
-                int cx2 = (int) (conn.bounds.x + conn.bounds.width);
-                int cy2 = (int) (conn.bounds.y + conn.bounds.height);
+            // Dibujar habitaciones
+            for (BSPMapGenerator.Room room : generatedRooms) {
+                int x1 = (int) room.bounds.x;
+                int y1 = (int) room.bounds.y;
+                int x2 = (int) (room.bounds.x + room.bounds.width);
+                int y2 = (int) (room.bounds.y + room.bounds.height);
 
-                for (int x = cx1; x < cx2; x++) {
-                    for (int y = cy1; y < cy2; y++) {
+                for (int x = x1; x < x2; x++) {
+                    for (int y = y1; y < y2; y++) {
                         TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
-
-                        switch (conn.type) {
-                            case DOOR:
-                            case DROP:
-                            case PLATFORMS:
-                                cell.setTile(floorTile);
-                                break;
-                            case LADDER:
-                                cell.setTile(ladderTile);
-                                break;
-                        }
-
+                        cell.setTile(floorTile);
                         layer.setCell(x, y, cell);
                     }
+                }
+
+                // Dibujar conexiones
+                for (BSPMapGenerator.Connection conn : room.connections) {
+                    int cx1 = (int) conn.bounds.x;
+                    int cy1 = (int) conn.bounds.y;
+                    int cx2 = (int) (conn.bounds.x + conn.bounds.width);
+                    int cy2 = (int) (conn.bounds.y + conn.bounds.height);
+
+                    for (int x = cx1; x < cx2; x++) {
+                        for (int y = cy1; y < cy2; y++) {
+                            TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
+
+                            switch (conn.type) {
+                                case DOOR:
+                                case DROP:
+                                case PLATFORMS:
+                                    cell.setTile(floorTile);
+                                    break;
+                                case LADDER:
+                                    cell.setTile(ladderTile);
+                                    break;
+                            }
+
+                            layer.setCell(x, y, cell);
+                        }
+                    }
+                }
+            }
+
+            map.getLayers().add(layer);
+            collisionLayer = layer;
+            mapRenderer = new OrthogonalTiledMapRenderer(map);
+
+            cacheValidPositions();
+            // Validar conectividad
+            validMap = validateMapConnectivity();
+
+            if (!validMap) {
+                Gdx.app.log("MapGen", "Intento " + (attempt + 1) + " falló, regenerando...");
+                // Limpiar recursos si es necesario
+                if (map != null) {
+                    map.dispose();
                 }
             }
         }
 
-        map.getLayers().add(layer);
-        collisionLayer = layer;
-        mapRenderer = new OrthogonalTiledMapRenderer(map);
+        if (!validMap) {
+            Gdx.app.log("MapGen", "No se pudo generar mapa válido después de " + maxAttempts + " intentos");
+        }
+    }
 
-        cacheValidPositions();
+    private boolean validateMapConnectivity() {
+        if (cachedValidPositions.size < 2) return false;
+
+        // Tomar punto inicial aleatorio
+        Vector2 start = cachedValidPositions.first();
+        Array<Vector2> visited = new Array<>();
+        Array<Vector2> toVisit = new Array<>();
+        toVisit.add(start);
+
+        float tileSize = collisionLayer.getTileWidth();
+
+        // Flood fill para encontrar todas las tiles conectadas
+        while (toVisit.size > 0) {
+            Vector2 current = toVisit.pop();
+            if (visited.contains(current, false)) continue;
+
+            visited.add(current);
+
+            // Revisar vecinos (arriba, abajo, izquierda, derecha)
+            Vector2[] neighbors = {
+                new Vector2(current.x + tileSize, current.y),
+                new Vector2(current.x - tileSize, current.y),
+                new Vector2(current.x, current.y + tileSize),
+                new Vector2(current.x, current.y - tileSize)
+            };
+
+            for (Vector2 neighbor : neighbors) {
+                int tileX = (int) (neighbor.x / tileSize);
+                int tileY = (int) (neighbor.y / tileSize);
+
+                if (!isSolid(tileX, tileY) && !visited.contains(neighbor, false)) {
+                    toVisit.add(neighbor);
+                }
+            }
+        }
+
+        // Si visitamos al menos el 80% de las posiciones válidas, el mapa es aceptable
+        float coveragePercentage = visited.size / (float) cachedValidPositions.size;
+        return coveragePercentage > 0.8f;
     }
 
     private void cacheValidPositions() {
