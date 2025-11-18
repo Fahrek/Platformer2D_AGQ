@@ -271,19 +271,44 @@ public class GameScreen implements Screen {
     }
 
     private void spawnItems() {
-        // Generar 15 objetos de vida y 15 de puntos aleatoriamente
-        for (int i = 0; i < 15; i++) {
-            float x = 50 + (float) Math.random() * 1500;
-            float y = 50 + (float) Math.random() * 1500;
-            items.add(new CollectableItem(x, y, CollectableItem.Type.HEALTH, healthItemTexture));
+        // Recopilar todas las posiciones válidas (tiles transitables)
+        Array<Vector2> validPositions = new Array<>();
+
+        float tileWidth = collisionLayer.getTileWidth();
+        float tileHeight = collisionLayer.getTileHeight();
+
+        for (int x = 0; x < collisionLayer.getWidth(); x++) {
+            for (int y = 0; y < collisionLayer.getHeight(); y++) {
+                if (!isSolid(x, y)) {
+                    // Convertir coordenadas de tile a píxeles (centrar el objeto)
+                    float pixelX = x * tileWidth + tileWidth / 2 - 10; // -10 para centrar (tamaño item = 20)
+                    float pixelY = y * tileHeight + tileHeight / 2 - 10;
+                    validPositions.add(new Vector2(pixelX, pixelY));
+                }
+            }
         }
 
+        // Verificar que hay suficientes posiciones válidas
+        if (validPositions.size < 30) {
+            Gdx.app.log("Warning", "No hay suficientes posiciones válidas para generar items");
+            return;
+        }
+
+        // Generar 15 objetos de vida en posiciones aleatorias válidas
         for (int i = 0; i < 15; i++) {
-            float x = 50 + (float) Math.random() * 1500;
-            float y = 50 + (float) Math.random() * 1500;
-            items.add(new CollectableItem(x, y, CollectableItem.Type.SCORE, scoreItemTexture));
+            int randomIndex = (int) (Math.random() * validPositions.size);
+            Vector2 pos = validPositions.removeIndex(randomIndex);
+            items.add(new CollectableItem(pos.x, pos.y, CollectableItem.Type.HEALTH, healthItemTexture));
+        }
+
+        // Generar 15 objetos de puntos
+        for (int i = 0; i < 15; i++) {
+            int randomIndex = (int) (Math.random() * validPositions.size);
+            Vector2 pos = validPositions.removeIndex(randomIndex);
+            items.add(new CollectableItem(pos.x, pos.y, CollectableItem.Type.SCORE, scoreItemTexture));
         }
     }
+
 
     private void spawnTargets() {
         // Generar 5 objetivos en movimiento
