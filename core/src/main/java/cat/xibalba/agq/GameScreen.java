@@ -309,16 +309,101 @@ public class GameScreen implements Screen {
         }
     }
 
-
     private void spawnTargets() {
-        // Generar 5 objetivos en movimiento
-        for (int i = 0; i < 5; i++) {
-            float x = 100 + (float) Math.random() * 1400;
-            float y = 100 + (float) Math.random() * 1400;
-            float endX = 100 + (float) Math.random() * 1400;
-            float endY = 100 + (float) Math.random() * 1400;
-            targets.add(new MovingTarget(x, y, endX, endY, targetTexture));
+        // Recopilar posiciones válidas (igual que en spawnItems)
+        Array<Vector2> validPositions = new Array<>();
+        float tileWidth = collisionLayer.getTileWidth();
+        float tileHeight = collisionLayer.getTileHeight();
+
+        for (int x = 0; x < collisionLayer.getWidth(); x++) {
+            for (int y = 0; y < collisionLayer.getHeight(); y++) {
+                if (!isSolid(x, y)) {
+                    float pixelX = x * tileWidth + tileWidth / 2 - 12; // -12 para centrar (tamaño target = 24)
+                    float pixelY = y * tileHeight + tileHeight / 2 - 12;
+                    validPositions.add(new Vector2(pixelX, pixelY));
+                }
+            }
         }
+
+        if (validPositions.size < 10) {
+            Gdx.app.log("Warning", "No hay suficientes posiciones válidas para generar objetivos");
+            return;
+        }
+
+        // Generar 5 objetivos con rutas válidas
+        for (int i = 0; i < 5; i++) {
+            // Intentar hasta 10 veces encontrar una ruta válida
+            boolean validPathFound = false;
+            Vector2 start = null;
+            Vector2 end = null;
+
+            for (int attempt = 0; attempt < 10 && !validPathFound; attempt++) {
+                int startIdx = (int) (Math.random() * validPositions.size);
+                start = validPositions.get(startIdx);
+
+                int endIdx = (int) (Math.random() * validPositions.size);
+                end = validPositions.get(endIdx);
+
+                // Verificar que no estén demasiado cerca ni demasiado lejos
+                float distance = start.dst(end);
+                if (distance > 100 && distance < 400) {
+                    // Verificar que la ruta no atraviese paredes (muestreo cada 32 píxeles)
+                    validPathFound = isPathClear(start, end);
+                }
+            }
+
+            // Si no se encontró ruta válida después de 10 intentos, usar posiciones cercanas
+            if (!validPathFound) {
+                int startIdx = (int) (Math.random() * validPositions.size);
+                start = validPositions.get(startIdx);
+                // Buscar punto cercano en la misma habitación (radio de 3 tiles)
+                end = findNearbyValidPosition(start, validPositions, tileWidth * 3);
+            }
+
+            targets.add(new MovingTarget(start.x, start.y, end.x, end.y, targetTexture));
+        }
+    }
+
+    private boolean isPathClear(Vector2 start, Vector2 end) {
+        float tileWidth = collisionLayer.getTileWidth();
+        float tileHeight = collisionLayer.getTileHeight();
+
+        // Calcular número de puntos a verificar (cada 32 píxeles)
+        float distance = start.dst(end);
+        int steps = Math.max(2, (int) (distance / 32));
+
+        for (int i = 0; i <= steps; i++) {
+            float t = i / (float) steps;
+            float checkX = start.x + (end.x - start.x) * t;
+            float checkY = start.y + (end.y - start.y) * t;
+
+            // Convertir a coordenadas de tile
+            int tileX = (int) (checkX / tileWidth);
+            int tileY = (int) (checkY / tileHeight);
+
+            // Si algún punto del camino está dentro de una pared, la ruta no es válida
+            if (isSolid(tileX, tileY)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Vector2 findNearbyValidPosition(Vector2 center, Array<Vector2> validPositions, float maxDistance) {
+        // Buscar la posición válida más cercana dentro del radio máximo
+        Vector2 closest = center;
+        float minDist = Float.MAX_VALUE;
+
+        for (Vector2 pos : validPositions) {
+            float dist = pos.dst(center);
+            if (dist > 50 && dist < maxDistance && dist < minDist) { // Mínimo 50 píxeles de separación
+                closest = pos;
+                minDist = dist;
+            }
+        }
+
+        return closest;
     }
 
     @Override
