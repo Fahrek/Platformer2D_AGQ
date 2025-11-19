@@ -24,6 +24,12 @@ public class GameScreen implements Screen {
     private float tileWidth;
     private float tileHeight;
 
+    // Constantes de física (en píxeles)
+    private static final float JUMP_HEIGHT = 96f; // 3 tiles
+    private static final float JUMP_DISTANCE = 128f; // 4 tiles
+    private static final float PLATFORM_MIN_WIDTH = 64f; // 2 tiles
+    private static final float PLATFORM_MAX_WIDTH = 160f; // 5 tiles
+
     // Cámara y mapa
     private OrthographicCamera camera;
     private TiledMap map;
@@ -33,7 +39,9 @@ public class GameScreen implements Screen {
     // Personaje
     private Vector2 playerPosition;
     private Rectangle playerBounds;
-    private static final float PLAYER_SIZE = 32f;
+    private static final float PLAYER_SIZE = 32f;  // Tamaño visual
+    private static final float COLLISION_SIZE = 28f;  // Tamaño de colisión (más pequeño)
+
 
     // Animaciones del personaje
     private Animation<TextureRegion> walkRight, walkLeft, walkUp, walkDown;
@@ -213,6 +221,8 @@ public class GameScreen implements Screen {
             collisionLayer = layer;
             mapRenderer = new OrthogonalTiledMapRenderer(map);
 
+            generatePlatformsForRooms(generatedRooms);
+
             cacheValidPositions();
             // Validar conectividad
             validMap = validateMapConnectivity();
@@ -228,6 +238,78 @@ public class GameScreen implements Screen {
 
         if (!validMap) {
             Gdx.app.log("MapGen", "No se pudo generar mapa válido después de " + maxAttempts + " intentos");
+        }
+    }
+
+    private void generatePlatformsForRooms(Array<BSPMapGenerator.Room> rooms) {
+        Texture platformTexture = createColorTexture(139, 69, 19); // Marrón
+        com.badlogic.gdx.graphics.g2d.TextureRegion platformRegion =
+            new com.badlogic.gdx.graphics.g2d.TextureRegion(platformTexture);
+        com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile platformTile =
+            new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(platformRegion);
+        platformTile.getProperties().put("solid", true);
+
+        for (BSPMapGenerator.Room room : rooms) {
+            generatePlatformsInRoom(room, platformTile);
+        }
+    }
+
+    private void generatePlatformsInRoom(BSPMapGenerator.Room room,
+                                         com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile platformTile) {
+        float tileSize = 32f;
+
+        // Calcular posiciones de las conexiones (salidas de la habitación)
+        Array<Vector2> connectionPoints = new Array<>();
+        for (BSPMapGenerator.Connection conn : room.connections) {
+            float connCenterX = conn.bounds.x + conn.bounds.width / 2;
+            float connCenterY = conn.bounds.y + conn.bounds.height / 2;
+            connectionPoints.add(new Vector2(connCenterX, connCenterY));
+        }
+
+        // Punto inicial (suelo de la habitación)
+        float floorY = room.bounds.y + 1;
+        float roomCenterX = room.bounds.x + room.bounds.width / 2;
+
+        // Crear plataformas intermedias para alcanzar cada conexión
+        for (Vector2 target : connectionPoints) {
+            float verticalDistance = Math.abs(target.y - floorY);
+
+            // Calcular cuántas plataformas necesitamos (saltos de JUMP_HEIGHT)
+            int numPlatforms = (int) Math.ceil(verticalDistance / (JUMP_HEIGHT / tileSize));
+
+            if (numPlatforms <= 1) continue; // La conexión está en el suelo
+
+            // Generar plataformas escalonadas
+            float currentY = floorY;
+            float currentX = roomCenterX;
+
+            for (int i = 1; i < numPlatforms; i++) {
+                currentY += (JUMP_HEIGHT / tileSize);
+
+                // Variar posición horizontal aleatoriamente pero dentro de la habitación
+                float xOffset = (float) (Math.random() * 4 - 2); // ±2 tiles
+                currentX = Math.max(room.bounds.x + 2,
+                    Math.min(room.bounds.x + room.bounds.width - 4,
+                        currentX + xOffset));
+
+                // Ancho aleatorio de plataforma
+                float platformWidth = PLATFORM_MIN_WIDTH / tileSize +
+                    (float) (Math.random() *
+                        (PLATFORM_MAX_WIDTH - PLATFORM_MIN_WIDTH) / tileSize);
+
+                // Dibujar plataforma
+                int startX = (int) (currentX - platformWidth / 2);
+                int endX = (int) (currentX + platformWidth / 2);
+                int platformY = (int) currentY;
+
+                for (int x = startX; x <= endX; x++) {
+                    if (x >= room.bounds.x && x < room.bounds.x + room.bounds.width) {
+                        TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
+                        cell.setTile(platformTile);
+                        collisionLayer.setCell(x, platformY, cell);
+                    }
+                }
+            }
         }
     }
 
@@ -582,27 +664,27 @@ public class GameScreen implements Screen {
 
             // Intentar mover en X
             float newX = playerPosition.x + movement.x;
-            if (wouldCollideWithWall(newX, playerPosition.y)) { // ← Cambio aquí
+            if (canMoveTo(newX, playerPosition.y)) { // ← Cambio aquí
                 playerPosition.x = newX;
             }
 
 // Intentar mover en Y
             float newY = playerPosition.y + movement.y;
-            if (wouldCollideWithWall(playerPosition.x, newY)) { // ← Cambio aquí
+            if (canMoveTo(playerPosition.x, newY)) { // ← Cambio aquí
                 playerPosition.y = newY;
             }
 
         }
     }
 
-    private boolean wouldCollideWithWall(float x, float y) {
+    private boolean canMoveTo(float x, float y) {
         float tileWidth = collisionLayer.getTileWidth();
         float tileHeight = collisionLayer.getTileHeight();
 
         int leftTile = (int) (x / tileWidth);
-        int rightTile = (int) ((x + PLAYER_SIZE) / tileWidth);
+        int rightTile = (int) ((x + COLLISION_SIZE) / tileWidth);
         int bottomTile = (int) (y / tileHeight);
-        int topTile = (int) ((y + PLAYER_SIZE) / tileHeight);
+        int topTile = (int) ((y + COLLISION_SIZE) / tileHeight);
 
         // Verificar límites del mapa
         if (leftTile < 0 || rightTile >= collisionLayer.getWidth() ||
@@ -662,8 +744,14 @@ public class GameScreen implements Screen {
     }
 
     private void updatePlayer(float delta) {
-        playerBounds.set(playerPosition.x, playerPosition.y, PLAYER_SIZE, PLAYER_SIZE);
-    }
+        // Centrar el rectángulo de colisión en el sprite visual
+        float offset = (PLAYER_SIZE - COLLISION_SIZE) / 2;
+        playerBounds.set(
+            playerPosition.x + offset,
+            playerPosition.y + offset,
+            COLLISION_SIZE,
+            COLLISION_SIZE
+        );    }
 
     private void updateBullets(float delta) {
         for (int i = activeBullets.size - 1; i >= 0; i--) {

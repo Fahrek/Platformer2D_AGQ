@@ -195,7 +195,7 @@ public class BSPMapGenerator {
             float corridorY = Math.min(centerAY, centerBY);
             connectionBounds = new Rectangle(
                 Math.min(centerAX, centerBX), corridorY,
-                horizontalDist, 2
+                horizontalDist, 1
             );
         } else {
             if (verticalDist <= JUMP_HEIGHT) {
@@ -217,7 +217,7 @@ public class BSPMapGenerator {
             float corridorX = Math.min(centerAX, centerBX);
             connectionBounds = new Rectangle(
                 corridorX, Math.min(centerAY, centerBY),
-                2, verticalDist
+                1, verticalDist
             );
         }
 
