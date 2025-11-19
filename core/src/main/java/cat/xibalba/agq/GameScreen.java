@@ -20,6 +20,7 @@ import com.badlogic.gdx.utils.Pool;
 
 public class GameScreen implements Screen {
     private final GameMain game;
+    private final Vector2 tmpMovement = new Vector2();
     private Array<Vector2> cachedValidPositions;
     private float tileWidth;
     private float tileHeight;
@@ -134,10 +135,12 @@ public class GameScreen implements Screen {
             TiledMapTileLayer layer = new TiledMapTileLayer(50, 50, 32, 32);
 
             // Crear texturas
-            wallTexture = createColorTexture(128, 128, 128);
-            floorTexture = createColorTexture(50, 50, 50);
-            doorTexture = createColorTexture(0, 255, 0);
-            ladderTexture = createColorTexture(255, 255, 0);
+            if (wallTexture == null || floorTexture == null || doorTexture == null || ladderTexture == null) {
+                wallTexture = createColorTexture(128, 128, 128);
+                floorTexture = createColorTexture(50, 50, 50);
+                doorTexture = createColorTexture(0, 255, 0);
+                ladderTexture = createColorTexture(255, 255, 0);
+            }
 
             com.badlogic.gdx.graphics.g2d.TextureRegion wallRegion =
                 new com.badlogic.gdx.graphics.g2d.TextureRegion(wallTexture);
@@ -258,7 +261,6 @@ public class GameScreen implements Screen {
                                          com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile platformTile) {
         float tileSize = 32f;
 
-        // Calcular posiciones de las conexiones (salidas de la habitación)
         Array<Vector2> connectionPoints = new Array<>();
         for (BSPMapGenerator.Connection conn : room.connections) {
             float connCenterX = conn.bounds.x + conn.bounds.width / 2;
@@ -266,51 +268,123 @@ public class GameScreen implements Screen {
             connectionPoints.add(new Vector2(connCenterX, connCenterY));
         }
 
-        // Punto inicial (suelo de la habitación)
         float floorY = room.bounds.y + 1;
         float roomCenterX = room.bounds.x + room.bounds.width / 2;
 
-        // Crear plataformas intermedias para alcanzar cada conexión
         for (Vector2 target : connectionPoints) {
             float verticalDistance = Math.abs(target.y - floorY);
-
-            // Calcular cuántas plataformas necesitamos (saltos de JUMP_HEIGHT)
             int numPlatforms = (int) Math.ceil(verticalDistance / (JUMP_HEIGHT / tileSize));
 
-            if (numPlatforms <= 1) continue; // La conexión está en el suelo
+            if (numPlatforms <= 1) continue;
 
-            // Generar plataformas escalonadas
             float currentY = floorY;
             float currentX = roomCenterX;
+            int previousPlatformY = -1;
+            int previousPlatformCenterX = -1;
 
             for (int i = 1; i < numPlatforms; i++) {
                 currentY += (JUMP_HEIGHT / tileSize);
-
-                // Variar posición horizontal aleatoriamente pero dentro de la habitación
-                float xOffset = (float) (Math.random() * 4 - 2); // ±2 tiles
+                float xOffset = (float) (Math.random() * 4 - 2);
                 currentX = Math.max(room.bounds.x + 2,
                     Math.min(room.bounds.x + room.bounds.width - 4,
                         currentX + xOffset));
 
-                // Ancho aleatorio de plataforma
                 float platformWidth = PLATFORM_MIN_WIDTH / tileSize +
                     (float) (Math.random() *
                         (PLATFORM_MAX_WIDTH - PLATFORM_MIN_WIDTH) / tileSize);
 
-                // Dibujar plataforma
                 int startX = (int) (currentX - platformWidth / 2);
                 int endX = (int) (currentX + platformWidth / 2);
                 int platformY = (int) currentY;
+                int platformCenterX = (int) currentX;
+
+                // Generar escalera entre plataformas
+//                if (previousPlatformY != -1) {
+//                    generateLadderBetweenPlatforms(previousPlatformCenterX, previousPlatformY,
+//                        platformCenterX, platformY);
+//                }
 
                 for (int x = startX; x <= endX; x++) {
                     if (x >= room.bounds.x && x < room.bounds.x + room.bounds.width) {
+                        // No bloquear conexiones
+                        if (isBlockingConnection(x, platformY, room.connections)) {
+                            continue;
+                        }
+
+                        // No colocar cerca de puertas/corredores
+                        if (isNearConnection(x, platformY, room.connections, 2)) {
+                            continue;
+                        }
+
+                        TiledMapTileLayer.Cell existingCell = collisionLayer.getCell(x, platformY);
+
+                        if (existingCell != null && existingCell.getTile() != null) {
+                            // No reemplazar escaleras
+                            Object isLadder = existingCell.getTile().getProperties().get("ladder");
+                            if (isLadder != null && (Boolean) isLadder) {
+                                continue;
+                            }
+
+                            // No colocar sobre paredes
+                            Object solidProperty = existingCell.getTile().getProperties().get("solid");
+                            if (solidProperty != null && (Boolean) solidProperty) {
+                                continue;
+                            }
+                        }
+
                         TiledMapTileLayer.Cell cell = new TiledMapTileLayer.Cell();
                         cell.setTile(platformTile);
                         collisionLayer.setCell(x, platformY, cell);
                     }
                 }
+
+                previousPlatformY = platformY;
+                previousPlatformCenterX = platformCenterX;
             }
         }
+    }
+
+    private boolean isBlockingConnection(int tileX, int tileY, Array<BSPMapGenerator.Connection> connections) {
+        for (BSPMapGenerator.Connection conn : connections) {
+            // Verificar si la plataforma está directamente sobre/dentro de la conexión
+            if (tileX >= conn.bounds.x && tileX < conn.bounds.x + conn.bounds.width &&
+                tileY >= conn.bounds.y && tileY < conn.bounds.y + conn.bounds.height) {
+                return true;
+            }
+
+            // Verificar si bloquea la entrada/salida vertical (±1 tile)
+            if (conn.bounds.height > conn.bounds.width) { // Conexión vertical
+                if (tileX >= conn.bounds.x - 1 && tileX <= conn.bounds.x + conn.bounds.width &&
+                    (tileY == conn.bounds.y - 1 || tileY == conn.bounds.y + conn.bounds.height)) {
+                    return true;
+                }
+            }
+
+            // Verificar si bloquea la entrada/salida horizontal (±1 tile)
+            if (conn.bounds.width > conn.bounds.height) { // Conexión horizontal
+                if (tileY >= conn.bounds.y - 1 && tileY <= conn.bounds.y + conn.bounds.height &&
+                    (tileX == conn.bounds.x - 1 || tileX == conn.bounds.x + conn.bounds.width)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isNearConnection(int tileX, int tileY, Array<BSPMapGenerator.Connection> connections, int margin) {
+        for (BSPMapGenerator.Connection conn : connections) {
+            // Expandir el área de la conexión con el margen
+            int minX = (int) conn.bounds.x - margin;
+            int maxX = (int) (conn.bounds.x + conn.bounds.width) + margin;
+            int minY = (int) conn.bounds.y - margin;
+            int maxY = (int) (conn.bounds.y + conn.bounds.height) + margin;
+
+            // Verificar si está dentro del área expandida
+            if (tileX >= minX && tileX <= maxX && tileY >= minY && tileY <= maxY) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean validateMapConnectivity() {
@@ -617,7 +691,7 @@ public class GameScreen implements Screen {
     private void handleInput(float delta) {
         shootCooldown -= delta;
 
-        Vector2 movement = new Vector2();
+        tmpMovement.setZero();
         boolean isMoving = false;
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
@@ -627,25 +701,25 @@ public class GameScreen implements Screen {
 
         // Movimiento con teclas
         if (Gdx.input.isKeyPressed(Input.Keys.LEFT) || Gdx.input.isKeyPressed(Input.Keys.A)) {
-            movement.x -= 1;
+            tmpMovement.x -= 1;
             currentDirection = Direction.LEFT;
             currentAnimation = walkLeft;
             isMoving = true;
         }
         if (Gdx.input.isKeyPressed(Input.Keys.RIGHT) || Gdx.input.isKeyPressed(Input.Keys.D)) {
-            movement.x += 1;
+            tmpMovement.x += 1;
             currentDirection = Direction.RIGHT;
             currentAnimation = walkRight;
             isMoving = true;
         }
         if (Gdx.input.isKeyPressed(Input.Keys.UP) || Gdx.input.isKeyPressed(Input.Keys.W)) {
-            movement.y += 1;
+            tmpMovement.y += 1;
             currentDirection = Direction.UP;
             currentAnimation = walkUp;
             isMoving = true;
         }
         if (Gdx.input.isKeyPressed(Input.Keys.DOWN) || Gdx.input.isKeyPressed(Input.Keys.S)) {
-            movement.y -= 1;
+            tmpMovement.y -= 1;
             currentDirection = Direction.DOWN;
             currentAnimation = walkDown;
             isMoving = true;
@@ -658,22 +732,21 @@ public class GameScreen implements Screen {
         }
 
         // Normalizar movimiento diagonal
-        if (movement.len() > 0) {
+        if (tmpMovement.len() > 0) {
             float playerSpeed = 150f;
-            movement.nor().scl(playerSpeed * delta);
+            tmpMovement.nor().scl(playerSpeed * delta);
 
             // Intentar mover en X
-            float newX = playerPosition.x + movement.x;
-            if (canMoveTo(newX, playerPosition.y)) { // ← Cambio aquí
+            float newX = playerPosition.x + tmpMovement.x;
+            if (canMoveTo(newX, playerPosition.y)) {
                 playerPosition.x = newX;
             }
 
-// Intentar mover en Y
-            float newY = playerPosition.y + movement.y;
-            if (canMoveTo(playerPosition.x, newY)) { // ← Cambio aquí
+            // Intentar mover en Y
+            float newY = playerPosition.y + tmpMovement.y;
+            if (canMoveTo(playerPosition.x, newY)) {
                 playerPosition.y = newY;
             }
-
         }
     }
 
@@ -916,6 +989,10 @@ public class GameScreen implements Screen {
     }
 
     private static class BulletPool extends Pool<Bullet> {
+        public BulletPool() {
+            super(20, 50); // initial, max
+        }
+
         @Override
         protected Bullet newObject() {
             return new Bullet();
