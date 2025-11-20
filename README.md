@@ -4,6 +4,29 @@ A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://git
 
 This project was generated with a template including simple application launchers and a main class extending `Game` that sets the first screen.
 
+## 🎮 Game Features
+
+- Procedurally generated maps using BSP (Binary Space Partitioning)
+- Animated player character with 4-direction movement
+- Collectible items (health and score)
+- Moving enemies
+- Shooting mechanics
+- Tile-based level design with sprites and animations
+
+## 📚 Documentation
+
+- **[Sprites and Tiles Guide](SPRITES_AND_TILES_GUIDE.md)** - Comprehensive guide on how to use sprites and tiles in libGDX (Spanish)
+- **[Assets Documentation](assets/README.md)** - Information about the sprite sheets and tilesets used in the game
+
+## 🎨 Assets
+
+The game uses sprite sheets and tilesets for all visual elements:
+- `player.png` - 128x128 player sprite sheet with 4-direction animations
+- `tileset.png` - 128x64 tileset with walls, floors, doors, ladders, and platforms
+- Various item sprites (health, score, bullets, enemies)
+
+See [assets/README.md](assets/README.md) for detailed asset specifications.
+
 ## Platforms
 
 - `core`: Main module with the application logic shared by all platforms.

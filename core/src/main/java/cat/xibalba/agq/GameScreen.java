@@ -220,7 +220,7 @@ public class GameScreen implements Screen {
             collisionLayer = layer;
             mapRenderer = new OrthogonalTiledMapRenderer(map);
 
-            generatePlatformsForRooms(generatedRooms);
+            generatePlatformsForRooms(generatedRooms, tileRegions);
 
             cacheValidPositions();
             // Validar conectividad
@@ -240,10 +240,8 @@ public class GameScreen implements Screen {
         }
     }
 
-    private void generatePlatformsForRooms(Array<BSPMapGenerator.Room> rooms) {
-        // Cargar tile de plataforma desde el tileset (fila 1, columna 0)
-        Texture tilesetTexture = new Texture(Gdx.files.internal("tileset.png"));
-        TextureRegion[][] tileRegions = TextureRegion.split(tilesetTexture, 32, 32);
+    private void generatePlatformsForRooms(Array<BSPMapGenerator.Room> rooms, TextureRegion[][] tileRegions) {
+        // Usar tile de plataforma del tileset ya cargado (fila 1, columna 0)
         com.badlogic.gdx.graphics.g2d.TextureRegion platformRegion = tileRegions[1][0];
         
         com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile platformTile =
