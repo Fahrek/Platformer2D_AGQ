@@ -74,10 +74,8 @@ public class GameScreen implements Screen {
     // Dirección actual
     private Direction currentDirection = Direction.DOWN;
 
-    private Texture wallTexture;
-    private Texture floorTexture;
-    private Texture doorTexture;
-    private Texture ladderTexture;
+    // Tileset texture (reused for all tiles)
+    private Texture wallTexture; // Now stores the complete tileset
 
     private enum Direction {
         UP, DOWN, LEFT, RIGHT
@@ -105,18 +103,18 @@ public class GameScreen implements Screen {
 
         // Inicializar objetos
         items = new Array<>();
-        healthItemTexture = createColorTexture(0, 255, 0); // Verde para vida
-        scoreItemTexture = createColorTexture(255, 215, 0); // Amarillo para puntos
+        healthItemTexture = new Texture(Gdx.files.internal("health_item.png"));
+        scoreItemTexture = new Texture(Gdx.files.internal("score_item.png"));
         spawnItems();
 
         // Inicializar disparos
-        bulletTexture = createColorTexture(255, 0, 0); // Rojo para balas
+        bulletTexture = new Texture(Gdx.files.internal("bullet.png"));
         bulletPool = new BulletPool();
         activeBullets = new Array<>();
 
         // Inicializar objetivos
         targets = new Array<>();
-        targetTexture = createColorTexture(255, 0, 255); // Magenta para enemigos
+        targetTexture = new Texture(Gdx.files.internal("target.png"));
         spawnTargets();
 
         stateTime = 0f;
@@ -134,22 +132,20 @@ public class GameScreen implements Screen {
             map = new TiledMap();
             TiledMapTileLayer layer = new TiledMapTileLayer(50, 50, 32, 32);
 
-            // Crear texturas
-            if (wallTexture == null || floorTexture == null || doorTexture == null || ladderTexture == null) {
-                wallTexture = createColorTexture(128, 128, 128);
-                floorTexture = createColorTexture(50, 50, 50);
-                doorTexture = createColorTexture(0, 255, 0);
-                ladderTexture = createColorTexture(255, 255, 0);
+            // Cargar tileset para crear regiones de tiles
+            Texture tilesetTexture = new Texture(Gdx.files.internal("tileset.png"));
+            TextureRegion[][] tileRegions = TextureRegion.split(tilesetTexture, 32, 32);
+            
+            // Guardar referencia a la textura del tileset si es la primera vez
+            if (wallTexture == null) {
+                wallTexture = tilesetTexture;
             }
-
-            com.badlogic.gdx.graphics.g2d.TextureRegion wallRegion =
-                new com.badlogic.gdx.graphics.g2d.TextureRegion(wallTexture);
-            com.badlogic.gdx.graphics.g2d.TextureRegion floorRegion =
-                new com.badlogic.gdx.graphics.g2d.TextureRegion(floorTexture);
-            com.badlogic.gdx.graphics.g2d.TextureRegion doorRegion =
-                new com.badlogic.gdx.graphics.g2d.TextureRegion(doorTexture);
-            com.badlogic.gdx.graphics.g2d.TextureRegion ladderRegion =
-                new com.badlogic.gdx.graphics.g2d.TextureRegion(ladderTexture);
+            
+            // Extraer tiles individuales del tileset (primera fila: wall, floor, door, ladder)
+            com.badlogic.gdx.graphics.g2d.TextureRegion wallRegion = tileRegions[0][0];
+            com.badlogic.gdx.graphics.g2d.TextureRegion floorRegion = tileRegions[0][1];
+            com.badlogic.gdx.graphics.g2d.TextureRegion doorRegion = tileRegions[0][2];
+            com.badlogic.gdx.graphics.g2d.TextureRegion ladderRegion = tileRegions[0][3];
 
             // Crear tiles con propiedades
             com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile wallTile =
@@ -224,7 +220,7 @@ public class GameScreen implements Screen {
             collisionLayer = layer;
             mapRenderer = new OrthogonalTiledMapRenderer(map);
 
-            generatePlatformsForRooms(generatedRooms);
+            generatePlatformsForRooms(generatedRooms, tileRegions);
 
             cacheValidPositions();
             // Validar conectividad
@@ -244,10 +240,10 @@ public class GameScreen implements Screen {
         }
     }
 
-    private void generatePlatformsForRooms(Array<BSPMapGenerator.Room> rooms) {
-        Texture platformTexture = createColorTexture(139, 69, 19); // Marrón
-        com.badlogic.gdx.graphics.g2d.TextureRegion platformRegion =
-            new com.badlogic.gdx.graphics.g2d.TextureRegion(platformTexture);
+    private void generatePlatformsForRooms(Array<BSPMapGenerator.Room> rooms, TextureRegion[][] tileRegions) {
+        // Usar tile de plataforma del tileset ya cargado (fila 1, columna 0)
+        com.badlogic.gdx.graphics.g2d.TextureRegion platformRegion = tileRegions[1][0];
+        
         com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile platformTile =
             new com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile(platformRegion);
         platformTile.getProperties().put("solid", true);
@@ -445,8 +441,8 @@ public class GameScreen implements Screen {
     }
 
     private void loadPlayerAnimations() {
-        // Crear sprite sheet simple (4x4 frames)
-        playerSpriteSheet = createPlayerSpriteSheet();
+        // Cargar sprite sheet del jugador desde archivo
+        playerSpriteSheet = new Texture(Gdx.files.internal("player.png"));
 
         TextureRegion[][] tmp = TextureRegion.split(playerSpriteSheet, 32, 32);
 
@@ -469,41 +465,6 @@ public class GameScreen implements Screen {
         walkUp = new Animation<>(0.1f, walkUpFrames);
 
         currentAnimation = walkDown;
-    }
-
-    private Texture createPlayerSpriteSheet() {
-        // Crear sprite sheet simple de 128x128 (4x4 tiles de 32x32)
-        int width = 128;
-        int height = 128;
-        com.badlogic.gdx.graphics.Pixmap pixmap = new com.badlogic.gdx.graphics.Pixmap(width, height,
-            com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
-
-        // Dibujar 16 cuadrados de colores variados para simular animación
-        for (int row = 0; row < 4; row++) {
-            for (int col = 0; col < 4; col++) {
-                pixmap.setColor(0.2f + row * 0.15f, 0.3f + col * 0.15f, 0.8f, 1f);
-                pixmap.fillRectangle(col * 32, row * 32, 30, 30);
-            }
-        }
-
-        Texture texture = new Texture(pixmap);
-        pixmap.dispose();
-        return texture;
-    }
-
-    private Texture createColorTexture(int r, int g, int b) {
-        com.badlogic.gdx.graphics.Pixmap pixmap = new com.badlogic.gdx.graphics.Pixmap(32, 32,
-            com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
-        pixmap.setColor(r / 255f, g / 255f, b / 255f, 1f);
-        pixmap.fill();
-
-        // Añadir borde para que se vea mejor
-        pixmap.setColor(r / 255f * 0.7f, g / 255f * 0.7f, b / 255f * 0.7f, 1f);
-        pixmap.drawRectangle(0, 0, 32, 32);
-
-        Texture texture = new Texture(pixmap);
-        pixmap.dispose();
-        return texture;
     }
 
     private void spawnItems() {
@@ -906,10 +867,9 @@ public class GameScreen implements Screen {
         scoreItemTexture.dispose();
         bulletTexture.dispose();
         targetTexture.dispose();
-        wallTexture.dispose();
-        floorTexture.dispose();
-        doorTexture.dispose();
-        ladderTexture.dispose();
+        if (wallTexture != null) {
+            wallTexture.dispose(); // This is the tileset texture
+        }
     }
 
     @Override
